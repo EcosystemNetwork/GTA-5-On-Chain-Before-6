@@ -3,6 +3,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { storage, ProofSession } from './storage';
 import { compressToZKProof } from './zkService';
+import { getPythEntropy } from './pythService';
 
 dotenv.config();
 
@@ -17,6 +18,11 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
+app.get('/api/spin', async (req, res) => {
+  const result = await getPythEntropy();
+  res.json(result);
+});
+
 app.listen(PORT, () => {
   console.log(`🚀 Server running on http://localhost:${PORT}`);
 });
@@ -29,7 +35,7 @@ function generateSessionId(): string {
 // Create a test session (for testing webhook flow)
 app.post('/api/test/session', (req, res) => {
   const { twitchUsername, broadcasterId } = req.body;
-  
+
   const session = storage.create({
     id: generateSessionId(),
     twitchUsername: twitchUsername || 'testuser',
@@ -38,19 +44,19 @@ app.post('/api/test/session', (req, res) => {
     createdAt: new Date(),
     updatedAt: new Date()
   });
-  
-  res.json({ 
-    message: 'Test session created', 
-    session 
+
+  res.json({
+    message: 'Test session created',
+    session
   });
 });
 
 // Get all sessions (for debugging)
 app.get('/api/sessions', (req, res) => {
   const sessions = storage.getAll();
-  res.json({ 
+  res.json({
     count: sessions.length,
-    sessions 
+    sessions
   });
 });
 
@@ -79,7 +85,7 @@ async function compressToZKProofAsync(sessionId: string, webProof: any) {
 
   } catch (error: any) {
     console.error(`❌ ZK compression failed for ${sessionId}:`, error.message);
-    
+
     storage.update(sessionId, {
       status: 'failed'
     });
@@ -95,7 +101,7 @@ app.post('/api/vouch/webhook', async (req, res) => {
   // Validate webhook secret if configured and header is provided
   const webhookSecret = process.env.VOUCH_WEBHOOK_SECRET;
   const providedSecret = req.headers['x-vouch-signature'] || req.headers['x-webhook-secret'];
-  
+
   // Only validate if both secret is configured AND a header is provided
   // This allows local testing without headers, but enforces validation when headers are sent
   if (webhookSecret && providedSecret) {
@@ -113,7 +119,7 @@ app.post('/api/vouch/webhook', async (req, res) => {
 
     if (event === 'attestation.completed') {
       console.log('✅ Attestation completed!');
-      
+
       const webProof = data.webProof;
       const attestationId = data.attestationId;
 
@@ -125,9 +131,9 @@ app.post('/api/vouch/webhook', async (req, res) => {
 
       if (!pendingSession) {
         console.warn('⚠️  No pending session found');
-        return res.json({ 
-          received: true, 
-          warning: 'No pending session' 
+        return res.json({
+          received: true,
+          warning: 'No pending session'
         });
       }
 
@@ -140,8 +146,8 @@ app.post('/api/vouch/webhook', async (req, res) => {
       console.log('💾 Web proof stored for session:', pendingSession.id);
 
       // Respond immediately (don't make vouch wait)
-      res.json({ 
-        received: true, 
+      res.json({
+        received: true,
         sessionId: pendingSession.id,
         message: 'Web proof received and stored'
       });
@@ -156,22 +162,22 @@ app.post('/api/vouch/webhook', async (req, res) => {
 
   } catch (error: any) {
     console.error('❌ Webhook error:', error.message);
-    res.status(500).json({ 
+    res.status(500).json({
       error: 'Webhook processing failed',
-      message: error.message 
+      message: error.message
     });
   }
 });
 // Create a new proof session
 app.post('/api/proof/init', (req, res) => {
   console.log('🎬 Initializing new proof session...');
-  
+
   try {
     const { twitchUsername, broadcasterId } = req.body;
 
     if (!twitchUsername || !broadcasterId) {
-      return res.status(400).json({ 
-        error: 'Missing required fields: twitchUsername, broadcasterId' 
+      return res.status(400).json({
+        error: 'Missing required fields: twitchUsername, broadcasterId'
       });
     }
 
@@ -207,9 +213,9 @@ app.post('/api/proof/init', (req, res) => {
 // Get session status
 app.get('/api/proof/status/:sessionId', (req, res) => {
   const { sessionId } = req.params;
-  
+
   const session = storage.get(sessionId);
-  
+
   if (!session) {
     return res.status(404).json({ error: 'Session not found' });
   }
@@ -266,7 +272,7 @@ app.get('/dashboard', (req, res) => {
   <h1>🎮 Twitch Reputation Backend</h1>
   <p class="refresh">Auto-refreshing every 10 seconds...</p>
   <p>Total Sessions: ${sessions.length}</p>
-  
+
   <table>
     <thead>
       <tr>
